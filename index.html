@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Neon Word Game - Preview</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Courier New', monospace;
+    }
+
+    :root {
+      --bg: #000;
+      --fg: #fff;
+      --accent: cyan;
+      --accent-soft: rgba(0, 255, 255, 0.18);
+      --accent-strong: rgba(0, 255, 255, 0.55);
+      --panel-border: #222;
+      --panel-bg: rgba(0, 0, 0, 0.7);
+      --muted: #9aa3b3;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at top, #202040 0, #050510 55%, #000 100%);
+      color: var(--fg);
+    }
+
+    body {
+      margin: 0;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .preview-layout {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: flex-start;
+      gap: 8px;
+      border-radius: 0;
+      border: none;
+      background: radial-gradient(circle at top left, rgba(0,255,255,0.12), rgba(0,0,0,0.96));
+      padding: 10px 0 0;
+      box-sizing: border-box;
+      position: relative;
+    }
+
+    .preview-layout::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      border-radius: inherit;
+      border: 1px solid rgba(0,255,255,0.16);
+      mix-blend-mode: screen;
+      opacity: 0.35;
+    }
+
+    @media (max-width: 880px) {
+      .preview-layout {
+        justify-content: flex-start;
+        padding-top: 16px;
+      }
+    }
+
+    .game-title {
+      position: relative;
+      z-index: 1;
+      font-size: clamp(26px, 4vw, 34px);
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: var(--accent);
+      text-shadow: 0 0 18px var(--accent-strong);
+      text-align: center;
+      margin-bottom: 6px;
+    }
+
+    .preview-info {
+      position: relative;
+      z-index: 1;
+      flex: 1;
+      width: 100%;
+      max-width: none;
+      border-radius: 0;
+      border-top: 1px solid var(--panel-border);
+      background: linear-gradient(145deg, rgba(0,0,0,0.94), rgba(10,10,26,0.98));
+      padding: 12px 18px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-sizing: border-box;
+    }
+
+    .preview-badge {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.18em;
+      color: var(--muted);
+      text-align: left;
+    }
+
+    .preview-title {
+      font-size: clamp(22px, 3vw, 28px);
+      line-height: 1.15;
+      margin: 2px 0 4px;
+      color: var(--accent);
+      text-shadow: 0 0 16px var(--accent-strong);
+      text-align: center;
+    }
+
+    .preview-subtitle {
+      font-size: 14px;
+      color: var(--muted);
+      line-height: 1.5;
+      text-align: center;
+    }
+
+    .info-layout {
+      display: flex;
+      gap: 14px;
+      align-items: stretch;
+      margin-top: 4px;
+    }
+
+    .info-text {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+    }
+
+    .example-card {
+      flex: 1;
+      min-width: 0;
+      border-radius: 12px;
+      border: 1px solid var(--panel-border);
+      background: radial-gradient(circle at top, rgba(0,255,255,0.16), rgba(0,0,0,0.92));
+      padding: 8px 10px;
+      font-size: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .example-title {
+      text-transform: uppercase;
+      letter-spacing: 0.16em;
+      color: var(--muted);
+      font-size: 10px;
+    }
+
+    .example-grid-label {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .example-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      margin-top: 4px;
+    }
+
+    .example-tile {
+      aspect-ratio: 1 / 1;
+      border-radius: 6px;
+      border: 2px solid #222;
+      background: #050509;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      color: #eee;
+    }
+
+    .example-tile.green {
+      background: #00ff66;
+      border-color: #00ff66;
+      box-shadow: 0 0 12px #00ff66;
+      color: #021;
+    }
+
+    .example-tile.yellow {
+      background: #b59f3b;
+      border-color: #b59f3b;
+      box-shadow: 0 0 12px #b59f3b;
+      color: #210;
+    }
+
+    .example-note {
+      font-size: 10px;
+      color: var(--muted);
+    }
+
+    .rules-box,
+    .example-card {
+      min-height: 150px;
+      flex: 1;
+    }
+
+    @media (max-width: 820px) {
+      .info-layout {
+        flex-direction: column;
+      }
+    }
+
+    .rules-box {
+      border-radius: 12px;
+      border: 1px solid var(--panel-border);
+      background: radial-gradient(circle at top left, rgba(0,255,255,0.14), rgba(0,0,0,0.92));
+      padding: 8px 10px;
+      font-size: 15px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .rules-title {
+      text-transform: uppercase;
+      letter-spacing: 0.16em;
+      color: var(--muted);
+      font-size: 12px;
+      margin-bottom: 4px;
+    }
+
+    .rules-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .rules-item {
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+    }
+
+    .rules-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+      margin-top: 6px;
+      flex-shrink: 0;
+    }
+
+    .rules-text span {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .mini-rule-cards {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 14px;
+      font-size: 14px;
+      justify-content: center;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+
+    .mini-rule-card {
+      border-radius: 999px;
+      padding: 6px 14px;
+      border: 1px solid var(--panel-border);
+      background: rgba(0,0,0,0.8);
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 120px;
+    }
+
+    .mini-rule-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+
+    .stat-cards {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 6px;
+    }
+
+    @media (max-width: 720px) {
+      .stat-cards {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .stat-card {
+      border-radius: 12px;
+      border: 1px solid var(--panel-border);
+      background: radial-gradient(circle at top, rgba(0,255,255,0.18), rgba(0,0,0,0.9));
+      padding: 8px 10px;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .stat-card-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.16em;
+      color: var(--muted);
+    }
+
+    .stat-card-main {
+      font-size: 16px;
+      color: var(--accent);
+    }
+
+    .stat-card-note {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .cta-row {
+      margin-top: auto;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      align-items: center;
+      padding-top: 4px;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .btn-primary,
+    .btn-outline {
+      border-radius: 999px;
+      padding: 9px 16px;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.16em;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid var(--accent);
+      background: transparent;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent-strong), #001820);
+      color: #000;
+      box-shadow: 0 0 18px var(--accent-strong);
+      animation: pulseGlow 1.6s ease-in-out infinite;
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-1px) scale(1.03);
+      box-shadow: 0 0 26px var(--accent-strong);
+    }
+
+    .btn-outline {
+      border-color: var(--panel-border);
+      color: var(--muted);
+      background: rgba(0,0,0,0.6);
+    }
+
+    .btn-icon {
+      width: 18px;
+      height: 18px;
+      border-radius: 999px;
+      border: 1px solid currentColor;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+    }
+
+    .hint-line {
+      font-size: 10px;
+      color: var(--muted);
+      margin-top: 4px;
+      text-align: center;
+    }
+
+    /* removed old preview-mock layout */
+
+    /* Simple overlay with mock layout */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0,0,0,0.9);
+      z-index: 20;
+      padding: 16px;
+    }
+
+    .overlay-card {
+      width: min(900px, 100%);
+      border-radius: 16px;
+      border: 1px solid rgba(255,255,255,0.1);
+      background: radial-gradient(circle at top, rgba(0,255,255,0.13), #020208);
+      padding: 14px 16px 16px;
+    }
+
+    .overlay-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.16em;
+      color: var(--muted);
+    }
+
+    .overlay-close {
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.3);
+      background: rgba(0,0,0,0.8);
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+    }
+
+    .overlay-body {
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(0,0,0,0.9);
+      padding: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .overlay-body strong {
+      color: var(--accent);
+    }
+
+    @keyframes pulseGlow {
+      0% {
+        box-shadow: 0 0 10px var(--accent-strong);
+      }
+      50% {
+        box-shadow: 0 0 26px var(--accent-strong);
+      }
+      100% {
+        box-shadow: 0 0 10px var(--accent-strong);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="preview-layout">
+    <div class="game-title">LEXI CHASE</div>
+
+    <section class="preview-info">
+      <div class="preview-badge">Fast word chase · Simple rules</div>
+      <h1 class="preview-title">Chase the word. Chase the clock. Chase the rank.</h1>
+      <p class="preview-subtitle">
+        You have <strong>4:00 minutes</strong> to solve as many words as you can.
+        Each correct word adds to your score and pushes you closer to the top of
+        the leaderboard.
+      </p>
+
+      <div class="info-layout">
+        <div class="info-text">
+          <div class="rules-box">
+            <div class="rules-title">Quick rules</div>
+            <ul class="rules-list">
+              <li class="rules-item">
+                <div class="rules-dot"></div>
+                <div class="rules-text"><span>Enter</span> a word with the same number of letters as the boxes.</div>
+              </li>
+              <li class="rules-item">
+                <div class="rules-dot"></div>
+                <div class="rules-text"><span>Colors</span> – <strong>green</strong> = right letter & spot,
+                  <strong>yellow</strong> = right letter, wrong spot. See the example on the right.</div>
+              </li>
+              <li class="rules-item">
+                <div class="rules-dot"></div>
+                <div class="rules-text"><span>Hints & levels</span> – higher levels can give hints and more points.</div>
+              </li>
+              <li class="rules-item">
+                <div class="rules-dot"></div>
+                <div class="rules-text"><span>Unique letters</span> – game words do not repeat letters.
+                  There are no words like "MOON", "MEME" or "CELL".</div>
+              </li>
+            </ul>
+            <div class="mini-rule-cards">
+              <div class="mini-rule-card">
+                <div class="mini-rule-dot"></div>
+                <span>Type fast</span>
+              </div>
+              <div class="mini-rule-card">
+                <div class="mini-rule-dot"></div>
+                <span>Read colors</span>
+              </div>
+              <div class="mini-rule-card">
+                <div class="mini-rule-dot"></div>
+                <span>Plan next word</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="example-card">
+          <div class="example-title">Color example</div>
+          <div class="example-grid-label">Target word: <strong>GAME</strong></div>
+          <div class="example-grid-label">Example guess: <strong>GEAR</strong></div>
+          <div class="example-grid">
+            <div class="example-tile green">G</div>
+            <div class="example-tile yellow">E</div>
+            <div class="example-tile yellow">A</div>
+            <div class="example-tile">R</div>
+          </div>
+          <div class="example-note">Here <strong>G</strong> is green (correct letter and spot).
+            <strong>E</strong> and <strong>A</strong> are yellow (in the word, wrong spot), and
+            <strong>R</strong> is not in the word.</div>
+        </aside>
+      </div>
+
+      <div class="stat-cards">
+        <div class="stat-card">
+          <div class="stat-card-title">Timer</div>
+          <div class="stat-card-main">4:00 minutes</div>
+          <div class="stat-card-note">Solve as many words as you can before time ends.</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-title">Levels</div>
+          <div class="stat-card-main">Easy · Medium · Hard</div>
+          <div class="stat-card-note">Harder levels mean longer words and more score.</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-title">Points</div>
+          <div class="stat-card-main">10 · 30 · 80</div>
+          <div class="stat-card-note">Approx. points for easy / medium / hard words.</div>
+        </div>
+      </div>
+
+      <div class="cta-row">
+        <button class="btn-primary" id="playNowBtn">
+          <span class="btn-icon">▶</span>
+          <span>Next · Enter name</span>
+        </button>
+        <button class="btn-outline" id="previewBtn">
+          <span class="btn-icon">◎</span>ōō
+          <span>View simple layout</span>
+        </button>
+      </div>
+      <div class="hint-line">Tip: the next page opens the real Lexi Chase game where you enter your name and start playing.</div>
+    </section>
+  </div>
+
+  <div class="overlay" id="previewOverlay">
+    <div class="overlay-card">
+      <div class="overlay-header">
+        <span>Layout preview · Not interactive</span>
+        <button class="overlay-close" id="overlayCloseBtn">×</button>
+      </div>
+      <div class="overlay-body" style="padding:0; display:flex; justify-content:center; align-items:center;">
+   <img src="preview.png" alt="Game Preview" style="width:100%; border-radius:10px;">
+  </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const playNowBtn = document.getElementById('playNowBtn');
+    const previewBtn = document.getElementById('previewBtn');
+    const overlay = document.getElementById('previewOverlay');
+    const overlayCloseBtn = document.getElementById('overlayCloseBtn');
+
+    if (playNowBtn) {
+      playNowBtn.addEventListener('click', () => {
+        window.location.href = 'MYWORD.html';
+      });
+    }
+
+    if (previewBtn && overlay) {
+      previewBtn.addEventListener('click', () => {
+        overlay.style.display = 'flex';
+      });
+    }
+
+    if (overlayCloseBtn && overlay) {
+      overlayCloseBtn.addEventListener('click', () => {
+        overlay.style.display = 'none';
+      });
+    }
+
+    if (overlay) {
+      overlay.addEventListener('click', (event) => {
+        if (event.target === overlay) {
+          overlay.style.display = 'none';
+        }
+      });
+    }
+  </script>
+</body>
+</html>

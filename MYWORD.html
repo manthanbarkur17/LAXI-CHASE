@@ -1,0 +1,1684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Neon Word Game</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<style>
+  * {
+    box-sizing: border-box;
+    font-family: 'Courier New', monospace;
+  }
+
+  :root {
+    --content-max-width: min(600px, 95vw);
+    --gap: clamp(4px, 1vw, 8px);
+
+    /* defaults (overridden by themes) */
+    --bg: #000;
+    --fg: #fff;
+    --key-bg: #111;
+    --key-border: #333; 
+    --accent: cyan;
+    --absent: #555;
+    --correct: #00ff66;
+    --correct-2: #00cc52;
+    --present: #ffee00;
+    --present-2: #e0c800;
+  }
+
+  body[data-theme="dark"] {
+    --bg: #0c0f0a;        /* Very dark greenish-black */
+    --fg: #33ff33;        /* Classic bright green text */
+    --key-bg: #1a1f17;    /* Slightly lighter dark green */
+    --key-border: #2a3a22;/* Border color for keys */
+    --accent: #ff9900;    /* Amber accent for highlights */
+    --absent: #1e2a1e;    /* Dark green for absent letters */
+    --correct: #00ff00;   /* Bright green for correct */
+    --correct-2: #00cc00; /* Slightly darker green */
+    --present: #ffcc00;   /* Amber for present letters */
+    --present-2: #d4a800; /* Darker amber */
+  }
+
+  body[data-theme="light"] {
+    --bg: #0a1a2e;        /* Dark blue background */
+    --fg: #f0f0f0;        /* Bright text */
+    --key-bg: #1a2b4a;    /* Slightly lighter blue for keys */
+    --key-border: #3a5a80; /* Brighter border */
+    --accent: #ff6b6b;    /* Bright red accent */
+    --absent: #4a4a4a;    /* Dark gray for absent letters */
+    --correct: #4ecdc4;   /* Bright teal for correct */
+    --correct-2: #45b7af; /* Slightly darker teal */
+    --present: #ffe66d;   /* Bright yellow for present */
+    --present-2: #ffd700; /* Golden yellow */
+  }
+
+  body[data-theme="neon"] {
+    --bg: #000;
+    --fg: #fff;
+    --key-bg: #111;
+    --key-border: #333;
+    --accent: cyan;
+    --absent: #555;
+    --correct: #00ff66;
+    --correct-2: #00cc52;
+    --present: #ffee00;
+    --present-2: #e0c800;
+  }
+
+  /* Color-blind (deuteranopia) override */
+  body[data-cb="on"] {
+    --correct: #00aaff;   /* blue */
+    --correct-2: #0087cc;
+    --present: #ff8800;   /* orange */
+    --present-2: #cc6d00;
+  }
+  
+  html, body {
+    margin: 0;
+    padding: 0;
+    background-color: var(--bg);
+    color: var(--fg);
+    min-height: 100vh;
+    width: 100vw;
+  }
+
+  body {
+    display: flex;
+    justify-content: center;
+    align-items: stretch;
+    padding: clamp(10px, 2vw, 24px);
+    overflow: hidden;
+  }
+
+  .layout {
+    width: 100%;
+    max-width: 1400px;
+    display: flex;
+    gap: clamp(10px, 2vw, 24px);
+  }
+
+  .panel {
+    background: linear-gradient(145deg, rgba(20, 20, 30, 0.6), rgba(10, 10, 20, 0.8));
+    border: 1px solid var(--key-border);
+    border-radius: 12px;
+    padding: clamp(12px, 2vw, 20px);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+    backdrop-filter: blur(8px);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .panel::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: radial-gradient(circle, rgba(0, 255, 255, 0.1) 0%, rgba(0, 0, 0, 0) 70%);
+    opacity: 0.5;
+    pointer-events: none;
+  }
+
+  .panel-left,
+  .panel-right { flex: 1; }
+  .panel-center { flex: 2; display: flex; flex-direction: column; align-items: center; }
+
+  @media (max-width: 980px) {
+    body { overflow-y: auto; }
+    .layout { flex-direction: column; }
+    .panel-center { order: -1; }
+  }
+
+  h1 {
+    color: var(--accent);
+    text-shadow: 0 0 15px var(--accent);
+    margin: 0;
+    font-size: clamp(18px, 4vw, 28px);
+    text-align: center;
+  }
+
+  .stats {
+    font-size: clamp(12px, 2.5vw, 16px);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    position: relative;
+    min-height: 100px;
+  }
+  
+  #timer {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 1.5em;
+    font-weight: bold;
+    color: var(--accent);
+    text-shadow: 0 0 8px var(--accent);
+    margin-top: 10px;
+    transition: color 0.3s ease, text-shadow 0.3s ease;
+  }
+  
+  #timer.warning {
+    color: #ff3e3e;
+    text-shadow: 0 0 12px #ff3e3e;
+    animation: flicker 0.8s infinite alternate;
+  }
+  
+  @keyframes flicker {
+    0% { opacity: 1; }
+    20% { opacity: 0.7; }
+    40% { opacity: 1; }
+    60% { opacity: 0.8; }
+    80% { opacity: 0.9; }
+    100% { opacity: 1; }
+  }
+
+  .stats div {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .settings-card {
+    border: 1px solid var(--key-border);
+    border-radius: 10px;
+    padding: 16px;
+    background: linear-gradient(135deg, rgba(30, 30, 40, 0.7), rgba(20, 20, 30, 0.9));
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+    position: relative;
+    overflow: hidden;
+  }
+  
+  .settings-card::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  }
+
+  .settings-card h2 {
+    margin: 0 0 8px 0;
+    font-size: 16px;
+    color: var(--accent);
+  }
+
+  .settings-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 6px 0;
+    font-size: 14px;
+  }
+
+  .settings-card select,
+  .settings-card input[type="checkbox"] {
+    accent-color: var(--accent);
+  }
+
+  .settings-reset {
+    width: 100%;
+    margin-top: 10px;
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid var(--accent);
+    background: linear-gradient(45deg, transparent, rgba(0, 255, 255, 0.1), transparent);
+    color: var(--accent);
+    cursor: pointer;
+    transition: all 0.3s ease;
+    position: relative;
+    overflow: hidden;
+    font-weight: bold;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  
+  .settings-reset::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(0, 255, 255, 0.2), transparent);
+    transition: 0.5s;
+  }
+  
+  .settings-reset:hover::before {
+    left: 100%;
+  }
+  
+  .settings-reset:hover {
+    background: linear-gradient(45deg, rgba(0, 255, 255, 0.2), rgba(0, 200, 255, 0.1));
+    box-shadow: 0 0 15px var(--accent);
+    transform: translateY(-2px);
+  }
+
+  .settings-reset:hover { /* NEW */
+    background: var(--accent);
+    color: #000;
+  }
+
+  .panel-right {
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    color: var(--accent);
+    border-style: dashed;
+  }
+
+  .panel-right p {
+    margin: 0;
+    font-size: clamp(14px, 3vw, 18px);
+  }
+
+  .leaderboard {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .leaderboard li {
+    border: 1px solid var(--key-border);
+    border-radius: 8px;
+    padding: 8px;
+    background: rgba(0,0,0,0.3);
+    font-size: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .leaderboard li span {
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .leaderboard-remove { /* NEW */
+    align-self: flex-end;
+    margin-top: 4px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--accent);
+    background: transparent;
+    color: var(--accent);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .leaderboard-remove:hover { /* NEW */
+    background: var(--accent);
+    color: #000;
+  }
+
+  .game-container {
+    width: 100%;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+  }
+
+  .hint-text { /* NEW */
+    min-height: 24px;
+    font-size: clamp(12px, 2.5vw, 16px);
+    color: var(--accent);
+    text-align: center;
+    letter-spacing: 0.05em;
+  }
+
+  .hint-text.hidden { opacity: 0; height: 0; margin: 0; display: none; } /* NEW */
+
+  .board {
+    display: grid;
+    grid-template-columns: repeat(var(--cols, 4), 1fr);
+    gap: var(--gap);
+    justify-content: center;
+    width: min(100%, calc((2 * 52vh - var(--gap)) / 3));
+    margin: 0 auto;
+  }
+
+  .difficulty {
+    display: flex;
+    gap: 6px;
+    justify-content: center;
+    margin-top: 6px;
+  }
+
+  .difficulty button {
+    border: 1px solid var(--key-border);
+    background: var(--key-bg);
+    color: var(--fg);
+    border-radius: 6px;
+    padding: 4px 10px;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s;
+  }
+
+  .difficulty button.active {
+    background: var(--accent);
+    color: #000;
+  }
+
+  .box {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    border-radius: clamp(4px, 1vw, 8px);
+    border: 2px solid #222;
+    background-color: #111;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: clamp(16px, 4vw, 20px); /* Responsive font size */
+    padding: 2px;
+    color: #fff;
+    transition: all 0.3s ease;
+    text-shadow: 0 0 8px #fff;
+    min-height: clamp(25px, 6vw, 35px); /* Responsive minimum size */
+    min-width: clamp(25px, 6vw, 35px);
+  }
+
+  /* Tile animations */
+  .box { transition: transform 0.25s ease, background-color 0.2s ease; backface-visibility: hidden; }
+  .flip { transform: rotateY(90deg); }
+  .pulse { animation: pulse 0.5s ease; }
+  @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.08); } 100% { transform: scale(1); } }
+
+  .green { background-color: var(--correct); color: #000; box-shadow: 0 0 15px var(--correct); }
+  .yellow { background-color: var(--present); color: #000; box-shadow: 0 0 15px var(--present); }
+
+  .shake { animation: shake 0.3s; }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-5px); }
+    75% { transform: translateX(5px); }
+  }
+
+  body[data-anim="off"] .box,
+  body[data-anim="off"] .key { transition: none !important; } /* NEW */
+  body[data-anim="off"] .pulse,
+  body[data-anim="off"] .shake { animation: none !important; } /* NEW */
+  body[data-anim="off"] .flip { transform: none !important; } /* NEW */
+  body[data-anim="off"] .box { backface-visibility: visible; } /* NEW */
+
+  .keyboard {
+    width: 100%;
+    max-width: 500px;
+    padding: 0 10px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap);
+    justify-content: center;
+  }
+
+  .key-row {
+    display: flex;
+    justify-content: center;
+    gap: var(--gap);
+  }
+
+  .key {
+    background: var(--key-bg);
+    color: white;
+    font-size: clamp(14px, 3.5vw, 20px); /* Responsive font size */
+    padding: clamp(8px, 2vw, 15px) clamp(6px, 1.5vw, 12px); /* Responsive padding */
+    border-radius: clamp(4px, 1vw, 8px);
+    border: 1px solid var(--key-border);
+    user-select: none;
+    cursor: pointer;
+    min-width: clamp(25px, 6vw, 35px); /* Responsive minimum size */
+    flex: 1;
+    transition: all 0.2s;
+  }
+  .key:hover { background: #222; }
+  .key.green { background: linear-gradient(180deg, var(--correct), var(--correct-2)); color: #000; }
+  .key.yellow { background: linear-gradient(180deg, var(--present), var(--present-2)); color: #000; }
+  .key.grey { background: var(--absent); }
+
+  .result {
+    position: absolute;
+    top: 0; left: 0;
+    height: 100%; width: 100%;
+    background: rgba(0,0,0,0.9);
+    z-index: 100;
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .result p {
+    font-size: 22px;
+    margin-bottom: 20px;
+    color: cyan;
+    text-align: center;
+  }
+
+  .result button {
+    padding: 12px 24px;
+    border: none;
+    background: cyan;
+    color: black;
+    font-weight: bold;
+    border-radius: 10px;
+    cursor: pointer;
+    box-shadow: 0 0 10px cyan;
+  }
+
+  .start-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.85);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 250;
+  }
+
+  .start-panel {
+    background: rgba(0,0,0,0.8);
+    border: 1px solid var(--key-border);
+    border-radius: 12px;
+    padding: 24px;
+    width: min(90vw, 360px);
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .start-panel h2 {
+    margin: 0;
+    color: var(--accent);
+  }
+
+  .start-panel input {
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid var(--key-border);
+    background: #111;
+    color: var(--fg);
+  }
+
+  .start-panel button {
+    padding: 10px;
+    border-radius: 8px;
+    border: none;
+    background: var(--accent);
+    color: #000;
+    font-weight: bold;
+    cursor: pointer;
+  }
+
+  .difficulty {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .difficulty button {
+    border: 1px solid var(--key-border);
+    background: var(--key-bg);
+    color: var(--fg);
+    border-radius: 6px;
+    padding: 4px 10px;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s;
+  }
+
+  .difficulty button.active {
+    background: var(--accent);
+    color: #000;
+  }
+
+  /* Confetti */
+  #confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 150; }
+  .confetti-piece { position: absolute; width: 8px; height: 12px; opacity: 0.9; will-change: transform, opacity; }
+
+  /* Leaderboard popup */
+  .leaderboard-popup-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.85);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 260;
+  }
+
+  .leaderboard-popup {
+    background: rgba(0,0,0,0.9);
+    border-radius: 14px;
+    border: 1px solid var(--accent);
+    padding: 20px 24px;
+    width: min(90vw, 360px);
+    color: var(--fg);
+    text-align: center;
+    box-shadow: 0 0 25px rgba(0,255,255,0.5);
+    animation: popup-bounce 0.6s ease;
+  }
+
+  .leaderboard-popup h3 {
+    margin: 0 0 8px 0;
+    color: var(--accent);
+  }
+
+.leaderboard-popup h3 {
+  margin: 0 0 8px 0;
+  color: var(--accent);
+}
+
+.leaderboard-popup p {
+  margin: 4px 0;
+  font-size: 14px;
+}
+
+.leaderboard-popup button {
+  margin-top: 12px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: none;
+  background: var(--accent);
+  color: #000;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+@keyframes popup-bounce {
+  0% { transform: scale(0.6); opacity: 0; }
+  60% { transform: scale(1.05); opacity: 1; }
+  100% { transform: scale(1); }
+}
+
+/* Score animation */
+.score-bump {
+  animation: score-bump 0.4s ease;
+}
+
+@keyframes score-bump {
+  0%   { transform: scale(1);   text-shadow: 0 0 4px var(--accent); }
+  40%  { transform: scale(1.3); text-shadow: 0 0 14px var(--accent); }
+  100% { transform: scale(1);   text-shadow: 0 0 4px var(--accent); }
+}
+
+</style>
+</head>
+<body>
+  <div id="confetti"></div>
+
+  <div class="layout">
+    <aside class="panel panel-left">
+      <h1>LEXI CHASE</h1>
+      <div class="stats">
+        <div>👤 Player: <span id="playerNameDisplay">--</span></div>
+        <div>⭐ Score: <span id="score">0</span></div>
+        <div>⏱<span id="timer">--:--</span></div>
+      </div>
+
+      <div class="settings-card">
+        <h2>Difficulty</h2>
+        <div class="difficulty">
+          <button class="difficulty-btn active" data-level="easy">Easy</button>
+          <button class="difficulty-btn" data-level="medium">Medium</button>
+          <button class="difficulty-btn" data-level="hard">Hard</button>
+        </div>
+      </div>
+
+      <div class="settings-card">
+        <h2>Settings</h2>
+        <div class="settings-row">
+          <label for="themeSelect">Theme</label>
+          <select id="themeSelect">
+            <option value="neon">Neon</option>
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+          </select>
+        </div>
+        <div class="settings-row">
+          <label for="colorBlind">Color-blind mode</label>
+          <input type="checkbox" id="colorBlind" />
+        </div>
+        <div class="settings-row">
+          <label for="soundToggle">Sound</label>
+          <input type="checkbox" id="soundToggle" checked />
+        </div>
+        <div class="settings-row">
+          <label for="hapticsToggle">Haptics</label>
+          <input type="checkbox" id="hapticsToggle" checked />
+        </div>
+        <div class="settings-row">
+          <label for="animationToggle">Disable animations</label>
+          <input type="checkbox" id="animationToggle" />
+        </div>
+        <button class="settings-reset" id="hintButton">Hint</button>
+        <div style="margin-top:4px; font-size:12px; opacity:0.8;" id="hintLockStatus">(Hints: Medium/Hard, Score 10+)</div>
+        <button class="settings-reset" id="settingsQuitBtn">Quit</button>
+      </div>
+    </aside>
+
+    <main class="panel panel-center">
+      <div class="game-container">
+        <div class="hint-text hidden" id="hintText"></div> 
+        <div class="board" id="board"></div>
+        <div class="keyboard" id="keyboard"></div>
+      </div>
+    </main>
+
+    <aside class="panel panel-right">
+      <h2>Leaderboard</h2>
+      <p>Top 5 scores</p>
+      <ul class="leaderboard" id="leaderboardList"></ul>
+    </aside>
+  </div>
+
+  <div class="start-overlay" id="startOverlay">
+    <div class="start-panel">
+      <h2>Ready to play?</h2>
+      <input type="text" id="playerNameInput" placeholder="Enter your name" maxlength="16" />
+      <button id="startGameBtn">Start Game</button>
+    </div>
+  </div>
+
+  <div class="result" id="result">
+    <p id="reveal"></p>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center;">
+      <button id="continueBtn">Continue</button>
+      <button id="quitBtn">Quit</button>
+    </div>
+  </div>
+
+  <div class="leaderboard-popup-overlay" id="leaderboardPopupOverlay">
+    <div class="leaderboard-popup" id="leaderboardPopup">
+      <h3>New High Score!</h3>
+      <p id="leaderboardPopupText"></p>
+      <button id="leaderboardPopupClose">Awesome</button>
+    </div>
+  </div>
+
+<script>
+const wordPools = {
+  easy: [
+    "play","risk","kind","mint","jump","fast","luck","card","hero","news","time","wind","cold","warm","fire","mask","hand","work","mind","gone","live","wave","ship","road","clap","zone","note","gown","brat","yarn","move","quit","sing","path","roam","fuel","bowl","glow","nest","tide","beam","cage","dive","fawn","gaze","king","jolt","knot","lure","quiz","roar","sway","tusk","veil","zest","bark","cork","dusk","fret","gulf","hush","lamb","moth","nail"
+  ],
+  medium: [
+    "candy","brisk","flame","grind","hover","liver","mango","noble","prism","quilt","rumba","trend","vital","waltz","zesty","bland","crown","dairy","frost","guild","hinge","ivory","jaunt","knead","mirth","nexus","ounce","plaid","quake","rival","stoke","twang","vigor","wharf","yeast","zonal","climb","broth","spade"
+  ],
+  hard: [
+    "azure","crypt","glyph","knave","lymph","nymph","rhomb","syrup","zilch","yacht","qualm","psalm","whack","wrack","fjord","quake","jumpy","vixen","quash","hydra"
+  ]
+};
+
+const wordHints = { /* NEW */
+  easy: {
+    PLAY: "Often used in games",
+    RISK: "Taking a chance",
+    KIND: "Another word for nice",
+    MINT: "Fresh herb and coin maker",
+    JUMP: "Action of leaping",
+    FAST: "Opposite of slow",
+    LUCK: "Good fortune",
+    CARD: "Deck item",
+    HERO: "Brave rescuer",
+    NEWS: "Latest info",
+    TIME: "Clock measure",
+    WIND: "Moving air",
+    COLD: "Opposite of hot",
+    WARM: "Cozy temperature",
+    FIRE: "Blazing heat",
+    MASK: "Face covering",
+    HAND: "Body part with fingers",
+    WORK: "Job or task",
+    MIND: "Thinking organ",
+    GONE: "No longer here",
+    LIVE: "Opposite of die",
+    WAVE: "Ocean motion or greeting",
+    SHIP: "Large boat",
+    ROAD: "Path for cars",
+    CLAP: "Hands together sound",
+    ZONE: "Designated area",
+    NOTE: "Short message or musical tone",
+    GOWN: "Formal dress",
+    BRAT: "Spoiled kid",
+    YARN: "Knitting string",
+    MOVE: "Change position",
+    QUIT: "Stop doing something",
+    SING: "Use your voice for music",
+    PATH: "Trail to walk",
+    ROAM: "Wander freely",
+    FUEL: "Energy source",
+    BOWL: "Round dish",
+    GLOW: "Soft light",
+    NEST: "Bird home",
+    TIDE: "Ocean rise and fall",
+    BEAM: "Bright ray",
+    CAGE: "Animal enclosure",
+    DIVE: "Jump into water",
+    FAWN: "Young deer",
+    GAZE: "Steady look",
+    KING: "Royal leader",
+    JOLT: "Sudden shake",
+    KNOT: "Twisted loop",
+    LURE: "Tempt or attract",
+    QUIZ: "Short test",
+    ROAR: "Lion sound",
+    SWAY: "Gentle side motion",
+    TUSK: "Elephant tooth",
+    VEIL: "Thin face covering",
+    ZEST: "Citrus peel flavor",
+    BARK: "Tree covering or dog sound",
+    CORK: "Bottle stopper",
+    DUSK: "Evening light",
+    FRET: "Worry a bit",
+    GULF: "Large sea inlet",
+    HUSH: "Command for quiet",
+    LAMB: "Young sheep",
+    MOTH: "Night flying insect",
+    NAIL: "Metal fastener"
+  },
+  medium: {
+    CANDY: "Sweet treat",
+    BRISK: "Quick and energetic",
+    FLAME: "Part of a fire",
+    GRIND: "Crush into powder",
+    HOVER: "Stay in one place midair",
+    LIVER: "Organ that filters blood",
+    MANGO: "Tropical fruit",
+    NOBLE: "High social rank",
+    PRISM: "Glass that splits light",
+    QUILT: "Layered blanket",
+    RUMBA: "Latin dance",
+    TREND: "Popular direction",
+    VITAL: "Essential to life",
+    WALTZ: "Ballroom dance",
+    ZESTY: "Full of tangy flavor",
+    BLAND: "Lacking flavor",
+    CROWN: "Royal headpiece",
+    DAIRY: "Milk products",
+    FROST: "Light ice covering",
+    GUILD: "Craft workers group",
+    HINGE: "Swinging door joint",
+    IVORY: "Creamy tusk material",
+    JAUNT: "Short fun trip",
+    KNEAD: "Work bread dough",
+    MIRTH: "Laughter and joy",
+    NEXUS: "Connection point",
+    OUNCE: "Small weight unit",
+    PLAID: "Crisscross pattern",
+    QUAKE: "Ground shaking",
+    RIVAL: "Competition opponent",
+    STOKE: "Feed a fire",
+    TWANG: "Plucked string sound",
+    VIGOR: "Energy and strength",
+    WHARF: "Dock for ships",
+    YEAST: "Bread-rising fungus",
+    ZONAL: "Divided into regions",
+    CLIMB: "Go upward",
+    BROTH: "Savory soup liquid",
+    SPADE: "Shovel or card suit"
+  },
+  hard: {
+    AZURE: "Bright sky blue shade",
+    CRYPT: "Underground tomb",
+    GLYPH: "Carved symbol",
+    KNAVE: "Trickster in cards",
+    LYMPH: "Fluid in the immune system",
+    NYMPH: "Mythical nature spirit",
+    RHOMB: "Diamond shape",
+    SYRUP: "Thick sweet liquid",
+    ZILCH: "Means nothing",
+    YACHT: "Luxury sailboat",
+    QUALM: "Uneasy feeling",
+    PSALM: "Sacred song",
+    WHACK: "Hard hit",
+    WRACK: "Severe damage",
+    FJORD: "Steep sea inlet",
+    QUAKE: "Earth tremor",
+    JUMPY: "Easily startled",
+    VIXEN: "Female fox",
+    QUASH: "Completely put down",
+    HYDRA: "Many-headed serpent"
+  }
+};
+
+const fallbackHints = { /* NEW */
+  easy: "Friendly everyday word.",
+  medium: "Category: thing or action.",
+  hard: "Tricky puzzle vocabulary."
+};
+
+const difficultyLength = { easy: 4, medium: 5, hard: 5 };
+const difficultyPoints = { easy: 10, medium: 30, hard: 80 };
+
+const totalRows = 6;
+let difficulty = 'easy';
+let wordLength = 4;
+let targetWord = '';
+let currentRow = 0;
+let gameOver = false;
+let score = 0;
+let wordsGuessed = 0;
+let timer = 0; // UPDATED
+let countdownId = null;
+let playerName = '';
+let leaderboardLogged = false;
+let sessionActive = false;
+const roundDuration = 240; // FIXED: Always 4 minutes for all difficulties
+let hintsEnabled = false; // UPDATED: only on when Hint button is clicked
+let animationsDisabled = false; // NEW
+
+const board = document.getElementById('board');
+const keyboard = document.getElementById('keyboard');
+let usedKeys = {};
+const resultBox = document.getElementById('result');
+const reveal = document.getElementById('reveal');
+const timerEl = document.getElementById('timer');
+const scoreEl = document.getElementById('score');
+const playerNameDisplay = document.getElementById('playerNameDisplay');
+const restartBtn = document.getElementById('restartBtn');
+
+const difficultyButtons = document.querySelectorAll('.difficulty-btn');
+const startOverlay = document.getElementById('startOverlay');
+const playerNameInput = document.getElementById('playerNameInput');
+const startGameBtn = document.getElementById('startGameBtn');
+const leaderboardList = document.getElementById('leaderboardList');
+const continueBtn = document.getElementById('continueBtn');
+const quitBtn = document.getElementById('quitBtn');
+const leaderboardPopupOverlay = document.getElementById('leaderboardPopupOverlay');
+const leaderboardPopupText = document.getElementById('leaderboardPopupText');
+const leaderboardPopupClose = document.getElementById('leaderboardPopupClose');
+const hintTextEl = document.getElementById('hintText'); // NEW
+const hintButtonEl = document.getElementById('hintButton'); // NEW
+const animationToggleEl = document.getElementById('animationToggle'); // NEW
+const settingsQuitBtn = document.getElementById('settingsQuitBtn'); // NEW
+
+function animateScore() {
+  scoreEl.classList.remove('score-bump');
+  void scoreEl.offsetWidth;
+  scoreEl.classList.add('score-bump');
+}
+
+function setupBoard() {
+  board.innerHTML = '';
+  board.style.setProperty('--cols', wordLength);
+  for (let r = 0; r < totalRows; r++) {
+    for (let c = 0; c < wordLength; c++) {
+      const box = document.createElement('div');
+      box.classList.add('box');
+      board.appendChild(box);
+    }
+  }
+}
+
+function updateKeyboard() {
+  keyboard.innerHTML = '';
+  const rows = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM⌫"];
+  for (let line of rows) {
+    const rowDiv = document.createElement('div');
+    rowDiv.classList.add('key-row');
+    for (let l of line) {
+      const div = document.createElement('div');
+      div.innerText = l;
+      div.classList.add('key');
+      if (usedKeys[l] === 'green') div.classList.add('green');
+      else if (usedKeys[l] === 'yellow') div.classList.add('yellow');
+      div.addEventListener('click', () => handleKeyPress(l));
+      rowDiv.appendChild(div);
+    }
+    keyboard.appendChild(rowDiv);
+  }
+}
+
+function handleKeyPress(key) {
+  if (gameOver) return;
+  const rowStart = currentRow * wordLength;
+  if (key === "⌫") {
+    for (let i = wordLength - 1; i >= 0; i--) {
+      const box = board.children[rowStart + i];
+      if (box.innerText) {
+        box.innerText = '';
+        playClick();
+        haptic(12);
+        break;
+      }
+    }
+  } else if (/^[A-Z]$/.test(key)) {
+    for (let i = 0; i < wordLength; i++) {
+      const box = board.children[rowStart + i];
+      if (!box.innerText) {
+        box.innerText = key;
+        playClick();
+        haptic(10);
+        break;
+      }
+    }
+    const filled = [...Array(wordLength)].every((_, i) => board.children[rowStart + i].innerText);
+    if (filled) checkGuess([...Array(wordLength)].map((_, i) => board.children[rowStart + i].innerText).join(''));
+  }
+}
+
+function hasUniqueLetters(word) {
+  return new Set(word.toUpperCase()).size === word.length;
+}
+
+function getPool(level) {
+  const len = difficultyLength[level] || difficultyLength.easy;
+  return (wordPools[level] || wordPools.easy).filter(word => word.length === len && hasUniqueLetters(word));
+}
+
+function selectTarget(level) {
+  const pool = getPool(level);
+  if (!pool.length) {
+    if (level !== 'easy') return selectTarget('easy');
+    throw new Error('No valid words available');
+  }
+  return pool[Math.floor(Math.random() * pool.length)].toUpperCase();
+}
+
+function getHintForWord(word, level) { // NEW
+  const upper = (word || '').toUpperCase();
+  const levelHints = wordHints[level] || {};
+  return levelHints[upper] || fallbackHints[level] || fallbackHints.easy;
+}
+
+function updateHintDisplay() { // NEW
+  if (!hintTextEl) return;
+
+  const isHintDifficulty = (difficulty === 'medium' || difficulty === 'hard');
+
+  // Easy: never show hints. Medium/Hard: need a target word and user click.
+  if (!isHintDifficulty || !targetWord || !hintsEnabled) {
+    hintTextEl.textContent = '';
+    hintTextEl.classList.add('hidden');
+    return;
+  }
+
+  hintTextEl.textContent = `Hint: ${getHintForWord(targetWord, difficulty)}`;
+  hintTextEl.classList.remove('hidden');
+}
+
+function setActiveDifficulty(level) {
+  difficultyButtons.forEach(btn => {
+    if (btn.dataset.level === level) btn.classList.add('active');
+    else btn.classList.remove('active');
+  });
+}
+
+function formatTime(seconds) {
+  const mins = String(Math.floor(seconds / 60)).padStart(2, '0');
+  const secs = String(seconds % 60).padStart(2, '0');
+  return `${mins}:${secs}`;
+}
+
+function stopTimer() {
+  if (countdownId) {
+    clearInterval(countdownId);
+    countdownId = null;
+  }
+}
+
+function playTickSound() {
+  if (!window.SOUND_ON) return;
+  const ctx = getAudioCtx();
+  if (!ctx) return;
+  
+  // Create a short, high-pitched tick sound
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(880, ctx.currentTime);
+  
+  gain.gain.setValueAtTime(0.1, ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.1);
+  
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  
+  osc.start();
+  osc.stop(ctx.currentTime + 0.1);
+}
+
+function startTimer() { // UPDATED: Always uses 4 minutes
+  stopTimer();
+  timer = roundDuration; // FIXED: Always 240 seconds
+  timerEl.innerText = formatTime(roundDuration);
+  timerEl.classList.remove('warning'); // Reset warning class on timer start
+  let hasPlayed30sWarning = false;
+  
+  countdownId = setInterval(() => {
+    if (!sessionActive) {
+      stopTimer();
+      return;
+    }
+
+    timer--;
+    timerEl.innerText = formatTime(Math.max(timer, 0));
+    
+    // Add warning effect and play tick sound when 30 seconds or less remain
+    if (timer <= 30) {
+      timerEl.classList.add('warning');
+      
+      // Play tick sound for each second in the last 30 seconds
+      playTickSound();
+      
+      if (!hasPlayed30sWarning) {
+        hasPlayed30sWarning = true;
+        // Play a more noticeable sound when first reaching 30 seconds
+        playSuccess(0.5, 1200);
+      }
+    } else {
+      timerEl.classList.remove('warning');
+      hasPlayed30sWarning = false;
+    }
+    
+    if (timer <= 0) {
+      stopTimer();
+      endSession("⏳ Time's up!");
+    }
+  }, 1000);
+}
+
+// Time's up popup elements
+const timeUpPopup = document.createElement('div');
+timeUpPopup.id = 'timeUpPopup';
+timeUpPopup.className = 'popup-overlay';
+timeUpPopup.innerHTML = `
+  <div class="popup-content">
+    <h2>⏰ Time's Up!</h2>
+    <p>Your game session has ended.</p>
+    <div class="popup-buttons">
+      <button id="restartGameBtn" class="popup-btn">🔄 Restart Game</button>
+      <button id="backToPreviewBtn" class="popup-btn">🏠 Back to Preview</button>
+    </div>
+  </div>
+`;
+document.body.appendChild(timeUpPopup);
+
+// Style for the popup
+const style = document.createElement('style');
+style.textContent = `
+  .popup-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(0, 0, 0, 0.9);
+    display: none;
+    justify-content: center;
+    align-items: center;
+    z-index: 1000;
+  }
+  .popup-content {
+    background: var(--bg);
+    padding: 2rem;
+    border-radius: 10px;
+    text-align: center;
+    border: 2px solid var(--accent);
+    max-width: 90%;
+    width: 400px;
+  }
+  .popup-content h2 {
+    margin-top: 0;
+    color: var(--accent);
+  }
+  .popup-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    margin-top: 1.5rem;
+  }
+  .popup-btn {
+    padding: 0.8rem 1.5rem;
+    border: none;
+    border-radius: 5px;
+    background: var(--key-bg);
+    color: var(--fg);
+    font-size: 1rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    border: 1px solid var(--key-border);
+  }
+  .popup-btn:hover {
+    background: var(--accent);
+    color: var(--bg);
+    transform: translateY(-2px);
+  }
+`;
+document.head.appendChild(style);
+
+const LEADERBOARD_KEY = 'wordGameLeaderboard';
+
+function readLeaderboard() {
+  try {
+    const raw = localStorage.getItem(LEADERBOARD_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function writeLeaderboard(entries) {
+  try {
+    localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(entries));
+  } catch (e) {}
+}
+
+function deleteLeaderboardEntry(timestamp) { // NEW
+  const data = readLeaderboard();
+  const filtered = data.filter(entry => entry.timestamp !== timestamp);
+  writeLeaderboard(filtered);
+  updateLeaderboardDisplay();
+}
+
+function recordLeaderboardEntry() {
+  const entry = {
+    name: playerName || 'Player',
+    score,
+    words: wordsGuessed,
+    timestamp: Date.now()
+  };
+  
+  // Don't add entries with 0 score to the leaderboard
+  if (score <= 0) {
+    return { isTopThree: false, rank: 0 };
+  }
+  
+  const data = readLeaderboard();
+  
+  // Filter out entries with 0 score and add the new entry
+  const filteredData = data.filter(entry => entry.score > 0);
+  
+  // Check if this is a new high score
+  const isNewLeader = filteredData.length === 0 || score > filteredData[0].score;
+  
+  filteredData.push(entry);
+  
+  // Sort by score (descending), then by words guessed (descending), then by timestamp (newest first)
+  filteredData.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    if (b.words !== a.words) return b.words - a.words;
+    return b.timestamp - a.timestamp;
+  });
+  
+  // Take top 3 entries
+  const top = filteredData.slice(0, 3);
+  writeLeaderboard(top);
+  updateLeaderboardDisplay();
+
+  const index = data.findIndex(e => e.timestamp === entry.timestamp && e.score === entry.score && e.name === entry.name);
+  const isTopThree = index > -1 && index < 3;
+  
+  // Show new leader message if this is a new high score
+  if (isNewLeader) {
+    showTemporaryMessage(' New Leader!', 3000);
+    playSuccess();
+  }
+  
+  return { isTopThree, rank: index + 1 };
+}
+
+function updateLeaderboardDisplay() {
+  if (!leaderboardList) return;
+  const data = readLeaderboard();
+  leaderboardList.innerHTML = '';
+  if (!data.length) {
+    const li = document.createElement('li');
+    li.textContent = 'No entries yet.';
+    leaderboardList.appendChild(li);
+    return;
+  }
+  data.forEach((entry, index) => {
+    const li = document.createElement('li');
+    const heading = document.createElement('strong');
+    heading.textContent = `${index + 1}. ${entry.name}`;
+    li.appendChild(heading);
+
+    const scoreRow = document.createElement('span');
+    const scoreLabel = document.createElement('span');
+    scoreLabel.textContent = 'Score:';
+    const scoreValue = document.createElement('span');
+    scoreValue.textContent = entry.score;
+    scoreRow.appendChild(scoreLabel);
+    scoreRow.appendChild(scoreValue);
+
+    const wordsRow = document.createElement('span');
+    const wordsLabel = document.createElement('span');
+    wordsLabel.textContent = 'Words:';
+    const wordsValue = document.createElement('span');
+    wordsValue.textContent = entry.words;
+    wordsRow.appendChild(wordsLabel);
+    wordsRow.appendChild(wordsValue);
+
+    li.appendChild(scoreRow);
+    li.appendChild(wordsRow);
+
+    const deleteBtn = document.createElement('button'); // NEW
+    deleteBtn.className = 'leaderboard-remove'; // NEW
+    deleteBtn.textContent = 'Remove'; // NEW
+    deleteBtn.addEventListener('click', () => { // NEW
+      if (confirm(`Remove ${entry.name}'s stats from the leaderboard?`)) { // NEW
+        deleteLeaderboardEntry(entry.timestamp); // NEW
+      } // NEW
+    }); // NEW
+    li.appendChild(deleteBtn); // NEW
+
+    leaderboardList.appendChild(li);
+  });
+}
+
+function startRound(level = difficulty) {
+  // Only reset game state if starting a new game or changing difficulty
+  if (!sessionActive || gameOver || currentRow === 0) {
+    difficulty = level;
+    wordLength = difficultyLength[difficulty] || difficultyLength.easy;
+    targetWord = selectTarget(difficulty);
+    currentRow = 0;
+    gameOver = false;
+    usedKeys = {};
+    board.style.setProperty('--cols', wordLength);
+    setupBoard();
+    updateKeyboard();
+    resultBox.style.display = 'none';
+    keyboard.style.display = 'flex';
+    reveal.innerText = '';
+    setActiveDifficulty(difficulty);
+    updateHintDisplay();
+    
+    // If this is a new session, start the timer
+    if (!sessionActive) {
+      sessionActive = true;
+      startTimer();
+    }
+  }
+}
+
+function checkGuess(guess) {
+  const rowStart = currentRow * wordLength;
+  if (guess.length !== wordLength || !hasUniqueLetters(guess)) {
+    for (let i = 0; i < wordLength; i++) board.children[rowStart + i].classList.add('shake');
+    playFail();
+    haptic(35);
+    setTimeout(() => {
+      for (let i = 0; i < wordLength; i++) {
+        board.children[rowStart + i].classList.remove('shake');
+        board.children[rowStart + i].innerText = '';
+      }
+    }, 500);
+    return;
+  }
+
+  let correctPlace = 0;
+  const tempTarget = targetWord.split('');
+  const guessLetters = guess.toUpperCase().split('');
+  const guessCopy = [...guessLetters];
+
+  for (let i = 0; i < wordLength; i++) {
+    const box = board.children[rowStart + i];
+    if (guessLetters[i] === tempTarget[i]) {
+      box.classList.add('green');
+      usedKeys[guessLetters[i]] = 'green';
+      guessCopy[i] = null;
+      tempTarget[i] = null;
+      correctPlace++;
+    }
+  }
+  for (let i = 0; i < wordLength; i++) {
+    const letter = guessCopy[i];
+    const box = board.children[rowStart + i];
+    if (letter && tempTarget.includes(letter)) {
+      box.classList.add('yellow');
+      tempTarget[tempTarget.indexOf(letter)] = null;
+      if (usedKeys[letter] !== 'green') usedKeys[letter] = 'yellow';
+    }
+  }
+
+  updateKeyboard();
+
+  if (correctPlace === wordLength) {
+    const reward = difficultyPoints[difficulty] || 0;
+    score += reward;
+    wordsGuessed += 1;
+    scoreEl.innerText = score;
+    animateScore();
+    endRound(`🎉 Correct! +${reward} points\nWord: ${targetWord}`, 'win');
+    return;
+  }
+
+  currentRow++;
+  if (currentRow === totalRows) endRound("❌ Wrong word! The word was: " + targetWord, 'lose');
+}
+
+function endRound(message, status) {
+  gameOver = true;
+  keyboard.style.display = "none";
+  reveal.innerText = `${message}\nScore so far: ${score}\nWords guessed: ${wordsGuessed}`;
+  resultBox.style.display = 'flex';
+  continueBtn.textContent = 'Continue';
+  quitBtn.style.display = 'inline-block';
+  if (status === 'win') { playSuccess(); haptic(80); }
+  else { playFail(); haptic(60); }
+}
+
+function endSession(message) {
+  sessionActive = false;
+  gameOver = true;
+  stopTimer();
+  keyboard.style.display = "none";
+  
+  // Show the time's up popup
+  const timeUpPopup = document.getElementById('timeUpPopup');
+  const restartGameBtn = document.getElementById('restartGameBtn');
+  const backToPreviewBtn = document.getElementById('backToPreviewBtn');
+  
+  // Update the message in the popup
+  const popupMessage = timeUpPopup.querySelector('p');
+  popupMessage.textContent = `${message}\nFinal Score: ${score}\nWords guessed: ${wordsGuessed}`;
+  
+  // Show the popup
+  timeUpPopup.style.display = 'flex';
+  
+  // Handle restart button click
+  const handleRestart = () => {
+    timeUpPopup.style.display = 'none';
+    resultBox.style.display = 'none';
+    leaderboardPopupOverlay.style.display = 'none';
+    playerNameInput.value = '';
+    startOverlay.style.display = 'flex';
+    timerEl.innerText = '--:--';
+    
+    // Remove event listeners to prevent memory leaks
+    restartGameBtn.removeEventListener('click', handleRestart);
+    backToPreviewBtn.removeEventListener('click', handlePreview);
+  };
+  
+  // Handle back to preview button click
+  const handlePreview = () => {
+    // Navigate to preview page
+    window.location.href = 'index.html';
+  };
+  
+  // Add event listeners
+  restartGameBtn.addEventListener('click', handleRestart);
+  backToPreviewBtn.addEventListener('click', handlePreview);
+  
+  // Update the regular game UI as well (for backward compatibility)
+  reveal.innerText = `${message}\nFinal Score: ${score}\nWords guessed: ${wordsGuessed}`;
+  resultBox.style.display = 'flex';
+  continueBtn.textContent = 'Restart';
+  quitBtn.style.display = 'none';
+
+  // Update leaderboard if needed
+  if (!leaderboardLogged && playerName) {
+    const result = recordLeaderboardEntry();
+    leaderboardLogged = true;
+    if (result && result.isTopFive) {
+      leaderboardPopupText.textContent = `${playerName}, you placed #${result.rank} with ${score} points and ${wordsGuessed} words!`;
+      leaderboardPopupOverlay.style.display = 'flex';
+    }
+  }
+}
+
+function handlePhysicalKey(event) {
+  if (startOverlay && startOverlay.style.display !== 'none') return;
+  if (gameOver) return;
+
+  if (event.key === 'Backspace') {
+    event.preventDefault();
+    handleKeyPress('⌫');
+  } else if (/^[a-zA-Z]$/.test(event.key)) {
+    handleKeyPress(event.key.toUpperCase());
+  }
+}
+document.addEventListener('keydown', handlePhysicalKey);
+
+continueBtn.addEventListener('click', () => {
+  // If the session is over (time up or quit), treat this as restart
+  if (!sessionActive) {
+    resultBox.style.display = 'none';
+    leaderboardPopupOverlay.style.display = 'none';
+    playerNameInput.value = '';
+    startOverlay.style.display = 'flex';
+    timerEl.innerText = '--:--';
+    return;
+  }
+
+  // Otherwise, continue to next word in the same session
+  resultBox.style.display = 'none';
+  startRound(difficulty);
+});
+
+quitBtn.addEventListener('click', () => {
+  if (!sessionActive) return;
+  endSession("You quit the game.");
+  window.location.href = 'index.html';
+});
+
+leaderboardPopupClose.addEventListener('click', () => {
+  leaderboardPopupOverlay.style.display = 'none';
+});
+
+function showTemporaryMessage(message, duration = 1500) {
+  const msg = document.createElement('div');
+  msg.textContent = message;
+  msg.style.position = 'fixed';
+  msg.style.top = '20px';
+  msg.style.left = '50%';
+  msg.style.transform = 'translateX(-50%)';
+  msg.style.backgroundColor = 'rgba(0,0,0,0.8)';
+  msg.style.color = 'var(--accent)';
+  msg.style.padding = '10px 20px';
+  msg.style.borderRadius = '20px';
+  msg.style.zIndex = '1000';
+  msg.style.boxShadow = '0 0 10px var(--accent)';
+  document.body.appendChild(msg);
+  
+  setTimeout(() => {
+    msg.style.opacity = '0';
+    msg.style.transition = 'opacity 0.5s';
+    setTimeout(() => msg.remove(), 500);
+  }, duration);
+}
+
+difficultyButtons.forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (!playerName) {
+      startOverlay.style.display = 'flex';
+      playerNameInput.focus();
+      return;
+    }
+    
+    // Prevent changing difficulty during an active game
+    if (sessionActive && currentRow > 0 && !gameOver) {
+      showTemporaryMessage('Complete or reset the current game first!');
+      return;
+    }
+    
+    // Only allow changing difficulty if:
+    // 1. No game is active, or
+    // 2. Game is over, or
+    // 3. At the start of a new game
+    if (!sessionActive || gameOver || currentRow === 0) {
+      startRound(btn.dataset.level);
+    }
+  });
+});
+
+setupBoard();
+updateKeyboard();
+updateLeaderboardDisplay();
+
+function beginGame() {
+  const name = playerNameInput.value.trim();
+
+  if (!name) {
+    playerNameInput.classList.add('shake');
+    setTimeout(() => playerNameInput.classList.remove('shake'), 400);
+    return;
+  }
+  playerName = name;
+  playerNameDisplay.innerText = playerName;
+  startOverlay.style.display = 'none';
+  score = 0;
+  wordsGuessed = 0;
+  leaderboardLogged = false;
+  scoreEl.innerText = score;
+  timer = roundDuration; // FIXED: Always 240 seconds
+  timerEl.innerText = formatTime(roundDuration);
+  sessionActive = true;
+  startRound(difficulty);
+  startTimer(); // FIXED: Always uses 4 minutes
+}
+
+startGameBtn.addEventListener('click', beginGame);
+playerNameInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    beginGame();
+  }
+});
+
+
+const themeSelectEl = document.getElementById('themeSelect');
+const colorBlindEl = document.getElementById('colorBlind');
+const soundToggleEl = document.getElementById('soundToggle');
+const hapticsToggleEl = document.getElementById('hapticsToggle');
+
+function persistPreference(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+}
+
+function readPreference(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw === null ? fallback : JSON.parse(raw);
+  } catch (e) { return fallback; }
+}
+
+function applyThemePreference(themeName) {
+  document.body.setAttribute('data-theme', themeName);
+}
+
+function applyColorBlindPreference(isOn) {
+  if (isOn) document.body.setAttribute('data-cb', 'on');
+  else document.body.removeAttribute('data-cb');
+}
+
+themeSelectEl.addEventListener('change', function (event) {
+  applyThemePreference(event.target.value);
+  persistPreference('theme', event.target.value);
+});
+
+colorBlindEl.addEventListener('change', function (event) {
+  applyColorBlindPreference(event.target.checked);
+  persistPreference('cb', event.target.checked);
+});
+
+soundToggleEl.addEventListener('change', function (event) {
+  window.SOUND_ON = event.target.checked;
+  persistPreference('sound', event.target.checked);
+});
+
+hapticsToggleEl.addEventListener('change', function (event) {
+  window.HAPTICS_ON = event.target.checked;
+  persistPreference('haptics', event.target.checked);
+});
+
+if (animationToggleEl) { // NEW
+  animationToggleEl.addEventListener('change', function (event) { // NEW
+    animationsDisabled = event.target.checked; // NEW
+    applyAnimationPreference(animationsDisabled); // NEW
+    persistPreference('animations', animationsDisabled); // NEW
+  }); // NEW
+} // NEW
+
+// Hint button: only for medium/hard, and active round
+if (hintButtonEl) {
+  hintButtonEl.addEventListener('click', function () {
+    const isHintDifficulty = (difficulty === 'medium' || difficulty === 'hard');
+    if (!isHintDifficulty) return;
+    if (!targetWord) return;
+    hintsEnabled = true;
+    persistPreference('hint', hintsEnabled);
+    updateHintDisplay();
+  });
+}
+
+// Settings Quit button ends current session
+if (settingsQuitBtn) {
+  settingsQuitBtn.addEventListener('click', function () {
+    if (!sessionActive) return;
+    endSession("You quit the game.");
+    window.location.href = 'index.html';
+  });
+}
+
+// Optional helpers for future use where you handle key presses / results
+// Simple Web Audio sounds (no files needed)
+let __audioCtx;
+function getAudioCtx(){
+  if (!__audioCtx) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx) __audioCtx = new Ctx();
+  }
+  return __audioCtx;
+}
+
+function tone(freq, duration=0.06, type='sine', gain=0.03){
+  if (!window.SOUND_ON) return;
+  const ctx = getAudioCtx();
+  if (!ctx) return;
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = type;
+  osc.frequency.value = freq;
+  g.gain.value = gain;
+  osc.connect(g); g.connect(ctx.destination);
+  const now = ctx.currentTime;
+  // quick attack/decay envelope to avoid clicks
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.exponentialRampToValueAtTime(gain, now + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+  osc.start(now);
+  osc.stop(now + duration + 0.02);
+}
+
+function playClick(){
+  tone(700, 0.04, 'square', 0.025);
+}
+
+function playSuccess(){
+  tone(660, 0.08, 'sine', 0.03);
+  setTimeout(()=>tone(880, 0.10, 'sine', 0.03), 90);
+  setTimeout(()=>tone(1046.5, 0.12, 'sine', 0.03), 190);
+}
+
+function playFail(){
+  tone(220, 0.10, 'sawtooth', 0.03);
+  setTimeout(()=>tone(180, 0.12, 'sawtooth', 0.03), 90);
+}
+
+function haptic(durationMs){
+  if (window.HAPTICS_ON && navigator.vibrate) navigator.vibrate(durationMs || 20);
+}
+</script>
+</body>
+</html>
